@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin:0; padding:0; width:512px; height:512px; overflow:hidden; background:#05080f; }
+  canvas { display:block; width:512px; height:512px; }
+</style>
+</head>
+<body>
+<canvas id="c" width="512" height="512"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const CX = 256, CY = 256, R = 236;
+
+let targetBar = -0.65, dispBar = -0.8, ign = 2, lastIgn = -1;
+let sweepActive = true, sweepT = 0, lastFrame = performance.now();
+
+function easeInOut(x) { return x < 0.5 ? 4*x*x*x : 1 - Math.pow(-2*x + 2, 3)/2; }
+
+window.updateDefi = function(d) {
+  if (!d) return;
+  const ni = (d.ign !== undefined) ? d.ign : 2;
+  if (lastIgn < 2 && ni >= 2) { sweepActive = true; sweepT = 0; }
+  lastIgn = ni;
+  ign = ni;
+  if (d.boostBar !== undefined) targetBar = d.boostBar;
+};
+
+// Map -1.0..+2.0 BAR onto 130 deg .. 400 deg (270 deg clockwise: 0 BAR at 220 deg ~10:20, 1.0 BAR at 310 deg ~1:20, 2.0 BAR at 400 deg ~4:20)
+function barToRad(b) {
+  const clamped = Math.max(-1.0, Math.min(2.1, b));
+  const frac = (clamped - (-1.0)) / 3.0;
+  return (130 + frac * 270) * Math.PI / 180;
+}
+
+function render(now) {
+  const dt = Math.min(0.05, (now - lastFrame) / 1000);
+  lastFrame = now;
+
+  // Deep radial Defi black-blue dial background
+  const bg = ctx.createRadialGradient(CX, CY, 20, CX, CY, R + 20);
+  bg.addColorStop(0, '#0d1b30');
+  bg.addColorStop(0.82, '#060c18');
+  bg.addColorStop(1, '#020408');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Outer blue glow ring
+  ctx.beginPath(); ctx.arc(CX, CY, R, 0, Math.PI * 2);
+  ctx.strokeStyle = '#1b6cff'; ctx.lineWidth = 4; ctx.stroke();
+
+  let alpha = (ign >= 2) ? 1.0 : 0.12;
+  let showBar = dispBar;
+
+  if (ign >= 2) {
+    dispBar += (targetBar - dispBar) * Math.min(1, dt * 18);
+    if (sweepActive) {
+      sweepT += dt;
+      if (sweepT < 0.25) { alpha = 0.12 + 0.88 * (sweepT / 0.25); showBar = -1.0; }
+      else if (sweepT < 0.85) { showBar = -1.0 + 3.0 * easeInOut((sweepT - 0.25) / 0.60); }
+      else if (sweepT < 1.45) { const p = easeInOut((sweepT - 0.85) / 0.60); showBar = 2.0 * (1 - p) + dispBar * p; }
+      else { sweepActive = false; showBar = dispBar; }
+    } else {
+      showBar = dispBar;
+    }
+  } else {
+    dispBar += (-1.0 - dispBar) * 0.15;
+    showBar = dispBar;
+  }
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+
+  // Ticks from -1.0 to +2.0 BAR (step 0.1)
+  for (let i = -10; i <= 20; i++) {
+    const b = i / 10;
+    const a = barToRad(b);
+    const isMajor = (i % 5 === 0);
+    const isBoost = (b >= 0);
+    const rOut = R - 8;
+    const rIn  = isMajor ? R - 34 : R - 20;
+    ctx.beginPath();
+    ctx.moveTo(CX + Math.cos(a) * rIn,  CY + Math.sin(a) * rIn);
+    ctx.lineTo(CX + Math.cos(a) * rOut, CY + Math.sin(a) * rOut);
+    ctx.strokeStyle = (b >= 1.5) ? '#ff2a38' : (isBoost ? '#4cd4ff' : '#80a8d8');
+    ctx.lineWidth = isMajor ? 5 : 2.5;
+    ctx.stroke();
+  }
+
+  // Labels (-1.0, -0.5, 0, 0.5, 1.0, 1.5, 2.0)
+  ctx.font = '700 32px "Segoe UI", Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const labels = [-1.0, -0.5, 0, 0.5, 1.0, 1.5, 2.0];
+  for (const lv of labels) {
+    const a = barToRad(lv);
+    const nr = R - 64;
+    ctx.fillStyle = (lv >= 1.5) ? '#ff4450' : '#6be0ff';
+    ctx.shadowColor = (lv >= 1.5) ? '#ff1a24' : '#00b4ff';
+    ctx.shadowBlur = 10;
+    ctx.fillText(lv === 0 ? '0' : lv.toFixed(1), CX + Math.cos(a) * nr, CY + Math.sin(a) * nr);
+  }
+  ctx.shadowBlur = 0;
+
+  // Defi branding + digital BAR readout
+  ctx.fillStyle = '#4ad0ff';
+  ctx.font = 'italic 900 34px Arial, sans-serif';
+  ctx.fillText('Defi', CX, CY - 56);
+  ctx.fillStyle = '#a8d4f0';
+  ctx.font = '700 20px "Segoe UI", Arial, sans-serif';
+  ctx.fillText('TURBO  BAR', CX, CY + 78);
+
+  // Digital live BAR value at bottom
+  ctx.fillStyle = (showBar >= 1.5) ? '#ff3a44' : '#4ef0ff';
+  ctx.font = '900 36px "Consolas", monospace';
+  ctx.fillText((showBar >= 0 ? '+' : '') + showBar.toFixed(2), CX, CY + 124);
+
+  // Peak boost warning LED at >= 1.45 BAR
+  ctx.beginPath(); ctx.arc(CX, CY - 102, 9, 0, Math.PI * 2);
+  if (showBar >= 1.45 || (sweepActive && sweepT > 0.5 && sweepT < 1.0)) {
+    ctx.fillStyle = '#ff2028'; ctx.shadowColor = '#ff1a1a'; ctx.shadowBlur = 18; ctx.fill(); ctx.shadowBlur = 0;
+  } else {
+    ctx.fillStyle = '#253244'; ctx.fill();
+  }
+  ctx.restore();
+
+  // Glowing crimson Defi needle
+  const nAng = barToRad(showBar);
+  ctx.save();
+  ctx.translate(CX, CY);
+  ctx.rotate(nAng);
+  ctx.beginPath();
+  ctx.moveTo(-40, -7); ctx.lineTo(R - 22, -2.5); ctx.lineTo(R - 14, 0); ctx.lineTo(R - 22, 2.5); ctx.lineTo(-40, 7); ctx.closePath();
+  ctx.fillStyle = '#ff1e26';
+  ctx.shadowColor = '#ff1a1a'; ctx.shadowBlur = 16;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.restore();
+
+  // Brushed silver Defi cap
+  const cg = ctx.createRadialGradient(CX - 8, CY - 8, 4, CX, CY, 32);
+  cg.addColorStop(0, '#eef2f8'); cg.addColorStop(0.6, '#7a8494'); cg.addColorStop(1, '#262b34');
+  ctx.beginPath(); ctx.arc(CX, CY, 30, 0, Math.PI * 2);
+  ctx.fillStyle = cg; ctx.fill();
+  ctx.strokeStyle = '#141820'; ctx.lineWidth = 3; ctx.stroke();
+
+  requestAnimationFrame(render);
+}
+requestAnimationFrame(render);
+</script>
+</body>
+</html>

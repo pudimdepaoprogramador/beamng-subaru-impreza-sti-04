@@ -1,0 +1,19 @@
+{
+  "Body Style":"Sedan",
+  "Config Type":"Custom",
+  "Configuration":"2004 Subaru Impreza WRX STI (EJ257)",
+  "Description":"2004 Subaru Impreza WRX STI Blobeye (AC Port) on AWD Hirochi Sunburst chassis with Automation-spec forged 2.457L EJ257 Boxer-4 Turbo (0.95 bar / 6700 RPM) and optional S204 2.5BAT 651 cv Big Turbo.",
+  "Drivetrain":"AWD",
+  "Fuel Type":"Gasoline",
+  "Induction Type":"Turbo",
+  "Power":335,
+  "PowerPeakRPM":"5800 - 6500",
+  "Propulsion":"ICE",
+  "Torque":435,
+  "TorquePeakRPM":"3600 - 4800",
+  "Transmission":"Manual",
+  "Value":65000,
+  "Weight":1405,
+  "defaultPaintName1":"Electric Blue",
+  "defaultPaintName2":"solar_yellow"
+}

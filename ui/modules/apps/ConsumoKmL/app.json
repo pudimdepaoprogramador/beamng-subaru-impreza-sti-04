@@ -1,0 +1,15 @@
+{
+  "domElement": "<consumo-km-l></consumo-km-l>",
+  "name": "Consumo km/L & Turbo BAR",
+  "types": ["ui.apps.categories.vehicle_info"],
+  "description": "Mostra consumo instantaneo e medio em km/L, alem da pressao do turbo em BAR em tempo real.",
+  "css": {
+    "left": "20px",
+    "top": "260px",
+    "width": "220px",
+    "height": "110px"
+  },
+  "author": "Heitor / Antigravity",
+  "version": "1.0",
+  "directive": "consumoKmL"
+}

@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin:0; padding:0; width:1600px; height:660px; overflow:hidden; background:#020306; }
+  canvas { display:block; width:1600px; height:660px; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1600" height="660"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+// Exact normalized coordinates matching 3D chrome rings & carbon cutouts in Kn5ToBeamNG_v2.cs!
+const W = 1600, H = 660;
+const MID   = { cx: W * 0.500, cy: H * 0.425, r: H * 0.356 }; // (800, 280.5, r=235.0)
+const LEFT  = { cx: W * 0.189, cy: H * 0.563, r: H * 0.306 }; // (302.4, 371.6, r=202.0)
+const RIGHT = { cx: W * 0.811, cy: H * 0.563, r: H * 0.306 }; // (1297.6, 371.6, r=202.0)
+
+const target = {
+  rpm: 0, maxRpm: 6700, kmh: 0, fuel: 1.0, temp: 88, boostBar: -0.6,
+  gear: 'N', ign: 2, lights: 0, highbeam: 0, abs: 0, esc: 0,
+  parkingbrake: 0, oilWarn: 0, checkEngine: 0, odoKm: 123456, tripKm: 0.0
+};
+const disp = { rpm: 0, kmh: 0, fuel: 0, temp: 50 };
+
+let sweepActive = true;
+let sweepT = 0;
+let lastIgn = -1;
+let lastFrame = performance.now();
+let blinkT = 0;
+
+function easeInOutCubic(x) {
+  return x < 0.5 ? 4*x*x*x : 1 - Math.pow(-2*x + 2, 3) / 2;
+}
+
+window.updateCluster = function(d) {
+  if (!d) return;
+  const newIgn = (d.ign !== undefined) ? d.ign : 2;
+  if (lastIgn < 2 && newIgn >= 2) {
+    sweepActive = true;
+    sweepT = 0;
+  }
+  lastIgn = newIgn;
+  Object.assign(target, d);
+};
+
+// Deep pitch-black Optitron dial face with authentic Subaru STI cool ice-blue perimeter backlight halo!
+function drawOptitronFace(cx, cy, r, alpha) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r + 4, 0, Math.PI * 2);
+  ctx.fillStyle = '#03050a';
+  ctx.fill();
+
+  // Subtle Optitron midnight gradient + cool ice-blue perimeter ring glow behind ticks (matching reference photo!)
+  const grad = ctx.createRadialGradient(cx, cy, r * 0.15, cx, cy, r);
+  grad.addColorStop(0.00, '#020409');
+  grad.addColorStop(0.68, '#050b18');
+  grad.addColorStop(0.85, 'rgba(26, 54, 102, ' + (0.65 * alpha).toFixed(3) + ')');
+  grad.addColorStop(0.95, 'rgba(130, 188, 255, ' + (0.44 * alpha).toFixed(3) + ')');
+  grad.addColorStop(1.00, 'rgba(190, 224, 255, ' + (0.28 * alpha).toFixed(3) + ')');
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Crisp subtle inner edge highlight ring
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 1.5, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(165, 205, 255, ' + (0.24 * alpha).toFixed(3) + ')';
+  ctx.lineWidth = 2.0;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawTachDial(alpha, rpmVal, shiftOn) {
+  const { cx, cy, r } = MID;
+  drawOptitronFace(cx, cy, r, alpha);
+
+  const startDeg = 135; // 7:30 -> 0 RPM
+  const spanDeg  = 270; // 7:30 -> 4:30 -> 9000 RPM
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+
+  // Glowing crimson redline band (7.8 to 9.0)
+  const rlStart = (startDeg + (7.8 / 9) * spanDeg) * Math.PI / 180;
+  const rlEnd   = (startDeg + (9.0 / 9) * spanDeg) * Math.PI / 180;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 16, rlStart, rlEnd);
+  ctx.strokeStyle = '#e81822';
+  ctx.shadowColor = 'rgba(255, 24, 34, 0.65)';
+  ctx.shadowBlur = 10;
+  ctx.lineWidth = 20;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // Crisp white/red radial ticks (every 200 RPM, medium 500, major 1000)
+  for (let i = 0; i <= 90; i++) {
+    const isMajor = (i % 10 === 0);
+    const isMid   = (i % 5 === 0) && !isMajor;
+    if (!isMajor && !isMid && (i % 2 !== 0)) continue;
+    const isRed = (i >= 78);
+    const ang = (startDeg + (i / 90) * spanDeg) * Math.PI / 180;
+    const rOut = r - 7;
+    const rIn  = isMajor ? r - 34 : (isMid ? r - 24 : r - 17);
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(ang) * rIn,  cy + Math.sin(ang) * rIn);
+    ctx.lineTo(cx + Math.cos(ang) * rOut, cy + Math.sin(ang) * rOut);
+    ctx.strokeStyle = isRed ? '#ff2a32' : '#ffffff';
+    ctx.shadowColor = isRed ? 'rgba(255,30,40,0.6)' : 'rgba(140,195,255,0.45)';
+    ctx.shadowBlur = isMajor ? 6 : 3;
+    ctx.lineWidth = isMajor ? 4.8 : (isMid ? 3.0 : 2.0);
+    ctx.stroke();
+  }
+  ctx.shadowBlur = 0;
+
+  // Crisp pure white bold numerals 0..9
+  ctx.fillStyle = '#ffffff';
+  ctx.shadowColor = 'rgba(155, 205, 255, 0.35)';
+  ctx.shadowBlur = 6;
+  ctx.font = '700 44px "Segoe UI", Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let n = 0; n <= 9; n++) {
+    const ang = (startDeg + (n / 9) * spanDeg) * Math.PI / 180;
+    const nr = r - 64;
+    ctx.fillText(String(n), cx + Math.cos(ang) * nr, cy + Math.sin(ang) * nr);
+  }
+  ctx.shadowBlur = 0;
+
+  // "x1000r/min" label
+  ctx.fillStyle = '#dce6f7';
+  ctx.font = '600 20px "Segoe UI", Arial, sans-serif';
+  ctx.fillText('x1000r/min', cx, cy - 66);
+
+  // Shift-light LED dot above x1000r/min
+  ctx.beginPath();
+  ctx.arc(cx, cy - 102, 8.5, 0, Math.PI * 2);
+  if (shiftOn) {
+    ctx.fillStyle = '#ff1c24';
+    ctx.shadowColor = '#ff141c';
+    ctx.shadowBlur = 24;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  } else {
+    ctx.fillStyle = '#2c333f';
+    ctx.fill();
+    ctx.strokeStyle = '#141820';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  // Iconic Cherry-Pink STi emblem at 6 o'clock
+  ctx.save();
+  ctx.translate(cx, cy + 112);
+  ctx.transform(1, 0, -0.24, 1, 0, 0);
+  ctx.font = '900 50px "Arial Black", Arial, sans-serif';
+  ctx.lineWidth = 4.0;
+  ctx.strokeStyle = '#ff1478';
+  ctx.fillStyle = 'rgba(255, 20, 120, 0.22)';
+  ctx.shadowColor = 'rgba(255, 20, 120, 0.85)';
+  ctx.shadowBlur = 12;
+  ctx.fillText('STi', 0, 0);
+  ctx.strokeText('STi', 0, 0);
+  ctx.restore();
+
+  ctx.restore();
+
+  const nAng = (startDeg + Math.max(0, Math.min(9200, rpmVal)) / 9000 * spanDeg) * Math.PI / 180;
+  drawNeedle(cx, cy, r - 28, 40, nAng, 28, alpha);
+}
+
+function drawSpeedDial(alpha, kmhVal, odoKm) {
+  const { cx, cy, r } = RIGHT;
+  drawOptitronFace(cx, cy, r, alpha);
+
+  const startDeg = 135; // 7:30 -> 0 km/h
+  const spanDeg  = 270; // 7:30 -> 4:30 -> 180 km/h
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+
+  for (let v = 0; v <= 180; v += 5) {
+    const ang = (startDeg + (v / 180) * spanDeg) * Math.PI / 180;
+    const isMajor = (v % 20 === 0);
+    const isMid   = (v % 10 === 0) && !isMajor;
+    const rOut = r - 7;
+    const rIn  = isMajor ? r - 30 : (isMid ? r - 21 : r - 14);
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(ang) * rIn,  cy + Math.sin(ang) * rIn);
+    ctx.lineTo(cx + Math.cos(ang) * rOut, cy + Math.sin(ang) * rOut);
+    ctx.strokeStyle = '#ffffff';
+    ctx.shadowColor = 'rgba(140, 195, 255, 0.45)';
+    ctx.shadowBlur = isMajor ? 5 : 2;
+    ctx.lineWidth = isMajor ? 4.2 : (isMid ? 2.6 : 1.7);
+    ctx.stroke();
+  }
+  ctx.shadowBlur = 0;
+
+  ctx.fillStyle = '#ffffff';
+  ctx.shadowColor = 'rgba(155, 205, 255, 0.35)';
+  ctx.shadowBlur = 5;
+  ctx.font = '700 32px "Segoe UI", Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let v = 0; v <= 180; v += 20) {
+    const ang = (startDeg + (v / 180) * spanDeg) * Math.PI / 180;
+    const nr = r - 58;
+    ctx.fillText(String(v), cx + Math.cos(ang) * nr, cy + Math.sin(ang) * nr);
+  }
+  ctx.shadowBlur = 0;
+
+  ctx.fillStyle = '#dce6f7';
+  ctx.font = '600 21px "Segoe UI", Arial, sans-serif';
+  ctx.fillText('km/h', cx, cy - 58);
+
+  // Authentic recessed olive-green ODO LCD box (exact match to photo!)
+  const bx = cx - 68, by = cy + 92, bw = 136, bh = 48;
+  const lcdG = ctx.createLinearGradient(bx, by, bx, by + bh);
+  lcdG.addColorStop(0, '#7c8a6b');
+  lcdG.addColorStop(0.2, '#96a582');
+  lcdG.addColorStop(1, '#8c9b78');
+  ctx.fillStyle = lcdG;
+  ctx.fillRect(bx, by, bw, bh);
+  ctx.strokeStyle = '#181e15';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(bx, by, bw, bh);
+  ctx.fillStyle = '#131a10';
+  ctx.font = '700 13px "Consolas", monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText('ODO', bx + 8, by + 13);
+  ctx.font = '700 27px "Consolas", monospace';
+  ctx.textAlign = 'right';
+  ctx.fillText(String(Math.floor(odoKm)).padStart(6, '0'), bx + bw - 8, by + 35);
+
+  ctx.restore();
+
+  const nAng = (startDeg + Math.max(0, Math.min(185, kmhVal)) / 180 * spanDeg) * Math.PI / 180;
+  drawNeedle(cx, cy, r - 26, 36, nAng, 25, alpha);
+}
+
+function drawFuelTempDial(alpha, fuelVal, tempVal, gearStr, tripKm) {
+  const { cx, cy, r } = LEFT;
+  drawOptitronFace(cx, cy, r, alpha);
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+
+  ctx.fillStyle = '#e8f0fc';
+  ctx.font = '700 15px "Segoe UI", Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('FUEL DOOR \u25B8', cx - 50, cy - 122);
+
+  // LEFT ARC: FUEL (E -> F)
+  const fPx = cx - 126, fPy = cy + 8, fR = 104;
+  const fStart = 54 * Math.PI / 180;
+  const fEnd   = -54 * Math.PI / 180;
+  ctx.beginPath();
+  ctx.arc(fPx, fPy, fR, fEnd, fStart);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 3.2;
+  ctx.stroke();
+
+  for (let i = 0; i <= 4; i++) {
+    const a = fStart + (fEnd - fStart) * (i / 4);
+    ctx.beginPath();
+    ctx.moveTo(fPx + Math.cos(a) * (fR - 14), fPy + Math.sin(a) * (fR - 14));
+    ctx.lineTo(fPx + Math.cos(a) * fR,        fPy + Math.sin(a) * fR);
+    ctx.lineWidth = (i === 0 || i === 4) ? 4.2 : 2.6;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'italic 700 30px "Segoe UI", Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('F', cx - 72, cy - 76);
+  ctx.fillText('E', cx - 72, cy + 86);
+
+  // Crisp fuel pump icon
+  ctx.fillStyle = '#eef4ff';
+  ctx.fillRect(cx - 70, cy - 10, 16, 22);
+  ctx.fillStyle = '#070d18';
+  ctx.fillRect(cx - 67, cy - 7, 10, 7);
+  ctx.strokeStyle = '#eef4ff';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(cx - 54, cy - 4); ctx.lineTo(cx - 49, cy - 1); ctx.lineTo(cx - 49, cy + 9);
+  ctx.stroke();
+
+  // RIGHT ARC: COOLANT TEMP (C -> H)
+  const tPx = cx + 126, tPy = cy + 8, tR = 104;
+  const tStart = 126 * Math.PI / 180;
+  const tEnd   = 234 * Math.PI / 180;
+  ctx.beginPath();
+  ctx.arc(tPx, tPy, tR, tStart, tEnd);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 3.2;
+  ctx.stroke();
+  // Red hot zone near H
+  ctx.beginPath();
+  ctx.arc(tPx, tPy, tR, 217 * Math.PI / 180, tEnd);
+  ctx.strokeStyle = '#ff222c';
+  ctx.lineWidth = 6.0;
+  ctx.stroke();
+
+  for (let i = 0; i <= 4; i++) {
+    const a = tStart + (tEnd - tStart) * (i / 4);
+    ctx.beginPath();
+    ctx.moveTo(tPx + Math.cos(a) * (tR - 14), tPy + Math.sin(a) * (tR - 14));
+    ctx.lineTo(tPx + Math.cos(a) * tR,        tPy + Math.sin(a) * tR);
+    ctx.lineWidth = (i === 0 || i === 4) ? 4.2 : 2.6;
+    ctx.strokeStyle = (i === 4) ? '#ff222c' : '#ffffff';
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'italic 700 30px "Segoe UI", Arial, sans-serif';
+  ctx.fillText('H', cx + 70, cy - 76);
+  ctx.fillText('C', cx + 70, cy + 86);
+
+  // Crisp thermometer icon
+  ctx.strokeStyle = '#eef4ff';
+  ctx.lineWidth = 3.0;
+  ctx.beginPath();
+  ctx.moveTo(cx + 62, cy - 12); ctx.lineTo(cx + 62, cy + 6);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx + 62, cy + 8, 4.5, 0, Math.PI * 2);
+  ctx.fillStyle = '#eef4ff';
+  ctx.fill();
+
+  // Authentic recessed olive-green TRIP A LCD box
+  const bx = cx - 64, by = cy + 92, bw = 128, bh = 48;
+  const lcdG = ctx.createLinearGradient(bx, by, bx, by + bh);
+  lcdG.addColorStop(0, '#7c8a6b');
+  lcdG.addColorStop(0.2, '#96a582');
+  lcdG.addColorStop(1, '#8c9b78');
+  ctx.fillStyle = lcdG;
+  ctx.fillRect(bx, by, bw, bh);
+  ctx.strokeStyle = '#181e15';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(bx, by, bw, bh);
+  ctx.fillStyle = '#131a10';
+  ctx.font = '700 13px "Consolas", monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText('TRIP A', bx + 8, by + 13);
+  ctx.font = '700 26px "Consolas", monospace';
+  ctx.textAlign = 'right';
+  ctx.fillText(tripKm.toFixed(1), bx + bw - 8, by + 35);
+
+  ctx.restore();
+
+  const fNorm = Math.max(0, Math.min(1, fuelVal));
+  const fAng = fStart + (fEnd - fStart) * fNorm;
+  drawNeedle(fPx, fPy, fR - 8, 16, fAng, 20, alpha);
+
+  const tNorm = Math.max(0, Math.min(1, (tempVal - 50) / 70));
+  const tAng = tStart + (tEnd - tStart) * tNorm;
+  drawNeedle(tPx, tPy, tR - 8, 16, tAng, 20, alpha);
+}
+
+// Studio-grade tapered glowing crimson needle + 3D-shaded brushed silver machined cap
+function drawNeedle(cx, cy, len, tail, ang, capR, alpha) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(ang);
+
+  // Soft deep drop shadow on dial face
+  ctx.save();
+  ctx.translate(3, 6);
+  ctx.beginPath();
+  ctx.moveTo(-tail, -5.0);
+  ctx.lineTo(len, -1.8);
+  ctx.lineTo(len, 1.8);
+  ctx.lineTo(-tail, 5.0);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(0,0,0,0.68)';
+  ctx.fill();
+  ctx.restore();
+
+  // Vivid backlit crimson needle blade
+  const grad = ctx.createLinearGradient(0, -6, 0, 6);
+  grad.addColorStop(0, '#ff5258');
+  grad.addColorStop(0.5, '#ff121c');
+  grad.addColorStop(1, '#a8000a');
+  ctx.beginPath();
+  ctx.moveTo(-tail, -5.4);
+  ctx.lineTo(len, -1.8);
+  ctx.lineTo(len + 5, 0);
+  ctx.lineTo(len, 1.8);
+  ctx.lineTo(-tail, 5.4);
+  ctx.closePath();
+  ctx.shadowColor = 'rgba(255, 20, 28, ' + (0.85 * alpha) + ')';
+  ctx.shadowBlur = 14;
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  ctx.restore();
+
+  // Brushed silver metallic cap with chamfered rim & diagonal slot (matches photo!)
+  ctx.save();
+  ctx.translate(cx, cy);
+  const capGrad = ctx.createLinearGradient(-capR, -capR, capR, capR);
+  capGrad.addColorStop(0.0, '#d6dde8');
+  capGrad.addColorStop(0.45, '#868f9c');
+  capGrad.addColorStop(1.0, '#363c46');
+  ctx.beginPath();
+  ctx.arc(0, 0, capR, 0, Math.PI * 2);
+  ctx.fillStyle = capGrad;
+  ctx.fill();
+  ctx.strokeStyle = '#14171d';
+  ctx.lineWidth = 2.4;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(0, 0, capR * 0.80, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(255,255,255,0.42)';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+
+  ctx.rotate(ang);
+  ctx.fillStyle = '#aeb6c4';
+  ctx.fillRect(-capR * 0.80, -3.2, capR * 1.60, 6.4);
+  ctx.strokeStyle = 'rgba(12,16,22,0.75)';
+  ctx.lineWidth = 1.4;
+  ctx.strokeRect(-capR * 0.80, -3.2, capR * 1.60, 6.4);
+  ctx.restore();
+}
+
+function drawWarningIcons(showAll) {
+  const seatOn  = showAll || target.parkingbrake > 0.5;
+  const lightOn = showAll || target.lights > 0.5 || target.highbeam > 0.5;
+  const celOn   = showAll || target.checkEngine > 0.5;
+  const oilOn   = showAll || target.oilWarn > 0.5 || (target.ign >= 2 && target.rpm < 250);
+
+  // Top-left pocket (x in 384..552, y in 79..152)
+  if (seatOn) {
+    ctx.save();
+    ctx.fillStyle = '#ff2222';
+    ctx.shadowColor = '#ff1a1a'; ctx.shadowBlur = 14;
+    ctx.font = '900 24px "Segoe UI", Arial, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(target.parkingbrake > 0.5 ? '(P)' : '\u26A0', 442, 114);
+    ctx.restore();
+  }
+  if (lightOn) {
+    ctx.save();
+    ctx.strokeStyle = target.highbeam > 0.5 ? '#2699ff' : '#22ff55';
+    ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 14;
+    ctx.lineWidth = 3.0;
+    ctx.beginPath(); ctx.arc(504, 120, 8.5, -Math.PI/2, Math.PI/2); ctx.closePath(); ctx.stroke();
+    for (let dy of [-6, 0, 6]) {
+      ctx.beginPath(); ctx.moveTo(516, 120 + dy); ctx.lineTo(526, 120 + dy); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  // Top-right pocket (x in 1048..1216, y in 79..152)
+  if (celOn) {
+    ctx.save();
+    ctx.strokeStyle = '#ffaa11'; ctx.fillStyle = '#ffaa11';
+    ctx.shadowColor = '#ff9900'; ctx.shadowBlur = 14;
+    ctx.lineWidth = 3.0;
+    ctx.strokeRect(1082, 108, 26, 18);
+    ctx.fillRect(1089, 102, 12, 6);
+    ctx.fillRect(1108, 113, 6, 9);
+    ctx.restore();
+  }
+  if (oilOn) {
+    ctx.save();
+    ctx.strokeStyle = '#ff2222'; ctx.fillStyle = '#ff2222';
+    ctx.shadowColor = '#ff1a1a'; ctx.shadowBlur = 14;
+    ctx.lineWidth = 3.0;
+    ctx.beginPath();
+    ctx.moveTo(1148, 122); ctx.lineTo(1168, 122); ctx.lineTo(1180, 111); ctx.lineTo(1156, 111); ctx.closePath();
+    ctx.stroke();
+    ctx.beginPath(); ctx.arc(1184, 120, 3.2, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+}
+
+function drawBottomPill(alpha, gearStr, kmhVal, boostBar) {
+  // Sleek pitch-black recessed OEM STI display bar (u=0.500, v=0.868 -> x=621..979, y=548..598)
+  ctx.save();
+  ctx.fillStyle = '#030407';
+  ctx.fillRect(605, 538, 390, 70);
+
+  if (alpha > 0.25) {
+    ctx.globalAlpha = alpha * 0.96;
+    const cy = 573.0;
+    ctx.fillStyle = (gearStr === 'R') ? '#ffaa22' : (gearStr === 'N' ? '#36ee7a' : '#ff223a');
+    ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 10;
+    ctx.font = '900 28px "Consolas", monospace';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(gearStr, 642, cy + 1);
+    ctx.shadowBlur = 0;
+
+    ctx.fillStyle = '#68778e';
+    ctx.font = '600 12px "Segoe UI", Arial, sans-serif';
+    ctx.fillText('GEAR', 674, cy + 2);
+
+    ctx.fillStyle = '#eef4ff';
+    ctx.font = '700 22px "Consolas", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(Math.round(kmhVal) + ' km/h', 806, cy + 1);
+
+    ctx.fillStyle = (boostBar > 0.05) ? '#3ecbff' : '#7a8ca6';
+    ctx.font = '700 18px "Consolas", monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText((boostBar >= 0 ? '+' : '') + boostBar.toFixed(2) + ' B', 956, cy + 1);
+  }
+  ctx.restore();
+}
+
+function render(now) {
+  const dt = Math.min(0.05, (now - lastFrame) / 1000);
+  lastFrame = now;
+  blinkT += dt;
+
+  // Pitch-black Optitron canvas backing (ZERO grey background!)
+  ctx.fillStyle = '#020306';
+  ctx.fillRect(0, 0, W, H);
+
+  let alpha = (target.ign >= 2) ? 1.0 : 0.10;
+  let showRpm = disp.rpm, showKmh = disp.kmh, showFuel = disp.fuel, showTemp = disp.temp;
+  let warnTest = false;
+  let shiftOn = false;
+
+  if (target.ign >= 2) {
+    const k = Math.min(1, dt * 16);
+    disp.rpm  += (target.rpm  - disp.rpm)  * k;
+    disp.kmh  += (target.kmh  - disp.kmh)  * k;
+    disp.fuel += (target.fuel - disp.fuel) * Math.min(1, dt * 6);
+    disp.temp += (target.temp - disp.temp) * Math.min(1, dt * 6);
+
+    if (sweepActive) {
+      sweepT += dt;
+      if (sweepT < 0.25) {
+        alpha = 0.10 + 0.90 * (sweepT / 0.25);
+        showRpm = 0; showKmh = 0; showFuel = 0; showTemp = 50;
+        warnTest = true;
+      } else if (sweepT < 0.85) {
+        const p = easeInOutCubic((sweepT - 0.25) / 0.60);
+        showRpm  = 9000 * p;
+        showKmh  = 180  * p;
+        showFuel = 1.0  * p;
+        showTemp = 50 + 70 * p;
+        warnTest = true;
+        shiftOn  = (p > 0.72);
+      } else if (sweepT < 1.45) {
+        const p = easeInOutCubic((sweepT - 0.85) / 0.60);
+        showRpm  = 9000 * (1 - p) + disp.rpm  * p;
+        showKmh  = 180  * (1 - p) + disp.kmh  * p;
+        showFuel = 1.0  * (1 - p) + disp.fuel * p;
+        showTemp = 120  * (1 - p) + disp.temp * p;
+        warnTest = (p < 0.45);
+      } else {
+        sweepActive = false;
+        showRpm = disp.rpm; showKmh = disp.kmh; showFuel = disp.fuel; showTemp = disp.temp;
+      }
+    } else {
+      showRpm = disp.rpm; showKmh = disp.kmh; showFuel = disp.fuel; showTemp = disp.temp;
+      const shiftThresh = (target.maxRpm || 6700) * 0.91;
+      shiftOn = (showRpm >= shiftThresh) && (Math.sin(blinkT * 28) > -0.2);
+    }
+  } else {
+    disp.rpm *= 0.85; disp.kmh *= 0.85;
+    showRpm = disp.rpm; showKmh = disp.kmh; showFuel = 0; showTemp = 50;
+  }
+
+  drawFuelTempDial(alpha, showFuel, showTemp, target.gear, target.tripKm);
+  drawTachDial(alpha, showRpm, shiftOn);
+  drawSpeedDial(alpha, showKmh, target.odoKm);
+  drawBottomPill(alpha, target.gear, showKmh, target.boostBar);
+  if (target.ign >= 2) drawWarningIcons(warnTest);
+
+  requestAnimationFrame(render);
+}
+requestAnimationFrame(render);
+</script>
+</body>
+</html>
