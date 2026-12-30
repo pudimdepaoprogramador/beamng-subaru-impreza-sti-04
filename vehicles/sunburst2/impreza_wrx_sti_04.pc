@@ -60,43 +60,43 @@
                   "sunburst2_undertray":  "",
                   "sunburst2_wheeldata_F":  "sunburst2_wheeldata_F",
                   "sunburst2_wheeldata_R":  "sunburst2_wheeldata_R",
-                  "tire_F_18x8":  "tire_F_235_40_18_sport",
-                  "tire_R_18x8":  "tire_R_235_40_18_sport",
-                  "wheel_F_5":  "hirochi_wheel_05a_18x8_F",
-                  "wheel_R_5":  "hirochi_wheel_05a_18x8_R"
+                  "tire_F_17x8":  "tire_F_225_45_17_sport",
+                  "tire_R_17x8":  "tire_R_225_45_17_sport",
+                  "wheel_F_5":  "wheel_23c_17x8_F",
+                  "wheel_R_5":  "wheel_23c_17x8_R"
               },
     "vars":  {
                  "$camber_F":  0.997,
                  "$camber_R":  0.992,
                  "$toe_F":  0.9991,
                  "$toe_R":  1.0008,
-                 "$trackoffset_F":  0.005,
-                 "$trackoffset_R":  0.005
+                 "$trackoffset_F":  0.008,
+                 "$trackoffset_R":  0.008
              },
     "paints":  [
                    {
                        "baseColor":  [
-                                         0.02,
-                                         0.16,
-                                         0.54,
-                                         1.3
+                                         0.024,
+                                         0.245,
+                                         0.78,
+                                         1.35
                                      ],
                        "clearcoat":  1,
-                       "clearcoatRoughness":  0.04,
-                       "metallic":  0.65,
-                       "roughness":  0.14
+                       "clearcoatRoughness":  0.03,
+                       "metallic":  0.72,
+                       "roughness":  0.13
                    },
                    {
                        "baseColor":  [
                                          0.76,
-                                         0.6,
-                                         0.24,
-                                         1.2
+                                         0.58,
+                                         0.18,
+                                         1.25
                                      ],
-                       "clearcoat":  0.8,
+                       "clearcoat":  0.85,
                        "clearcoatRoughness":  0.08,
-                       "metallic":  0.75,
-                       "roughness":  0.2
+                       "metallic":  0.82,
+                       "roughness":  0.18
                    },
                    {
                        "baseColor":  [
